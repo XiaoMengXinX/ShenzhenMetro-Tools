@@ -558,18 +558,10 @@
   }
 
   .fare-marker:not(.is-origin) rect {
-    fill: #151f2b;
-  }
-
-  .fare-marker text {
-    stroke: #151f2b;
-  }
-
-  .fare-marker.metric-fare:not(.is-origin) rect {
     fill: #e3e8ee;
   }
 
-  .fare-marker.metric-fare:not(.is-origin) text {
+  .fare-marker text {
     stroke: #e3e8ee;
   }
 
