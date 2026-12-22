@@ -43,7 +43,7 @@ npm run update:metroman
 
 MetroMan不提供以下数据，站点变化时需要手动更新：
 
-- `src/data/metro-network.json`：线路图坐标和线路信息，来自高德地铁图。新增线路还要在`src/main.jsx`的`OFFICIAL_LINE_LABEL_POSITIONS`中添加标签位置。
+- `src/data/metro-network.json`：线路图坐标和线路信息，来自高德地铁图。只保留界面用到的字段：线路的`ls`（ID）、`ln`（编号）、`kn`（名称）、`cl`（颜色）、`c`（走线坐标）和`st`（站点），站点的`n`（站名）、`en`（英文名）、`p`（坐标）和`lg`（标签方向）。新增线路还要在`src/main.jsx`的`OFFICIAL_LINE_LABEL_POSITIONS`中添加标签位置。
 - `public/data/metro-fare-stations.json`、`public/data/metro-fares-business.json`：票价站点顺序和商务座票价，来自深圳地铁票价表。普通车厢和商务座共用同一套站点顺序。
 
 站点与线路图不一致，或票价站点顺序发生变化时，脚本会报错退出，不写入任何文件。
