@@ -16,6 +16,17 @@ const MOBILE_DEFAULT_ZOOM = 1
 const MAX_ZOOM = 5
 const MOBILE_MAX_ZOOM = 10
 const MAP_VIEWBOX = { x: -40, y: -260, w: 2680, h: 1850 }
+// Fraction of the viewport drawn beyond each edge, so panning reveals pixels
+// that are already rasterized. Must match the .metro-svg inset in interaction.css.
+const MAP_OVERSCAN = .5
+const MAP_SVG_VIEWBOX = [
+  MAP_VIEWBOX.x - MAP_VIEWBOX.w * MAP_OVERSCAN,
+  MAP_VIEWBOX.y - MAP_VIEWBOX.h * MAP_OVERSCAN,
+  MAP_VIEWBOX.w * (1 + 2 * MAP_OVERSCAN),
+  MAP_VIEWBOX.h * (1 + 2 * MAP_OVERSCAN)
+].join(' ')
+const MAX_LAYER_MAGNIFICATION = 2
+const VIEW_SETTLE_DELAY = 150
 const isMobileViewport = () => globalThis.matchMedia?.('(max-width: 720px)').matches ?? false
 const normalizeLineName = (name) => name.replace('地铁', '').replace(/（.*?）|\(.*?\)/g, '')
 const normalizeStationName = (name) => name.replace(/站$/, '')
@@ -37,6 +48,28 @@ const getStationFocusZoom = (maxZoom) => {
   const viewportShortSide = Math.min(globalThis.innerWidth || 1280, globalThis.innerHeight || 800)
   const responsiveZoom = Math.round((1200 / viewportShortSide) * 10) / 10
   return Math.min(maxZoom, Math.max(2, responsiveZoom))
+}
+
+// CSS transform that moves the layer drawn for `drawn` to where `view` belongs.
+const getLayerTransform = (drawn, view, viewport) => {
+  const scale = view.zoom / drawn.zoom
+  const unit = Math.min(viewport.width / MAP_VIEWBOX.w, viewport.height / MAP_VIEWBOX.h)
+  const project = (length, viewBoxLength, pan, drawnPan) => {
+    const origin = (length - viewBoxLength * unit) / 2 + length * MAP_OVERSCAN
+    return origin * (1 - scale) + (pan - scale * drawnPan) * unit
+  }
+  return {
+    x: project(viewport.width, MAP_VIEWBOX.w, view.pan.x, drawn.pan.x),
+    y: project(viewport.height, MAP_VIEWBOX.h, view.pan.y, drawn.pan.y),
+    scale
+  }
+}
+const layerCoversViewport = ({ x, y, scale }, viewport) => {
+  const covers = (offset, length) => {
+    const start = offset - length * MAP_OVERSCAN
+    return start <= 0 && start + length * (1 + 2 * MAP_OVERSCAN) * scale >= length
+  }
+  return covers(x, viewport.width) && covers(y, viewport.height)
 }
 
 const buildMetricGraph = (edges, transfers, metric) => {
@@ -480,9 +513,18 @@ function MetroMap({ lines, selectedLine, selectedStation, onStationSelect, zoom,
   const onStationClick = useCallback((station, line) => {
     if (!suppressClick.current) onStationSelectRef.current(station, line)
   }, [])
-  const svgTransform = `translate(${pan.x} ${pan.y}) translate(${BASE.x * (1 - zoom)} ${BASE.y * (1 - zoom)}) scale(${zoom})`
+  // Changing the SVG scale makes the browser lay out every label again, so a
+  // moving view only transforms the drawn layer and is redrawn once it settles.
+  const [drawnView, setDrawnView] = useState({ zoom, pan })
+  const layer = getLayerTransform(drawnView, { zoom, pan }, viewportSize)
+  if (layer.scale > MAX_LAYER_MAGNIFICATION || !layerCoversViewport(layer, viewportSize)) setDrawnView({ zoom, pan })
+  useEffect(() => {
+    const timer = setTimeout(() => setDrawnView({ zoom, pan }), VIEW_SETTLE_DELAY)
+    return () => clearTimeout(timer)
+  }, [zoom, pan])
+  const svgTransform = `translate(${drawnView.pan.x} ${drawnView.pan.y}) translate(${BASE.x * (1 - drawnView.zoom)} ${BASE.y * (1 - drawnView.zoom)}) scale(${drawnView.zoom})`
   return <div ref={viewportRef} className="map-viewport" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onWheel={onWheel} onContextMenu={event => event.preventDefault()} onDragStart={event => event.preventDefault()}>
-  <svg className={`metro-svg ${metricOverlay ? 'is-fare-mode' : ''}`} viewBox={`${BASE.x} ${BASE.y} ${BASE.w} ${BASE.h}`} preserveAspectRatio="xMidYMid meet" aria-label="深圳地铁线路图">
+  <svg className={`metro-svg ${metricOverlay ? 'is-fare-mode' : ''}`} viewBox={MAP_SVG_VIEWBOX} style={{ transform: `translate(${layer.x}px, ${layer.y}px) scale(${layer.scale})` }} preserveAspectRatio="xMidYMid meet" aria-label="深圳地铁线路图">
     <g transform={svgTransform}>
       <MapArtwork displayLinePaths={displayLinePaths} stationGroups={stationGroups} labels={labels} selectedLine={selectedLine} selectedStation={selectedStation} metricOverlay={metricOverlay} onStationPointerUp={onStationPointerUp} onStationClick={onStationClick} />
     </g>

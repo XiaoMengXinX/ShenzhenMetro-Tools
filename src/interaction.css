@@ -122,8 +122,12 @@
 }
 
 .metro-svg {
-  transform-origin: 0 0 !important;
-  transition: none !important;
+  position: absolute;
+  inset: -50%;
+  width: 200%;
+  height: 200%;
+  transform-origin: 0 0;
+  will-change: transform;
 }
 
 .station-hit-target {
