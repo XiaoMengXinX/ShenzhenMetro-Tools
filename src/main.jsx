@@ -525,6 +525,26 @@ function MetroMap({ selectedLine, selectedStation, onStationSelect, view, minZoo
   </div>
 }
 
+const useJson = (url, enabled = true) => {
+  const [data, setData] = useState(null)
+  const [failed, setFailed] = useState(false)
+  const load = useCallback(() => {
+    const controller = new AbortController()
+    setFailed(false)
+    fetch(url, { signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error(`Failed to load ${url}`)
+        return response.json()
+      })
+      .then(setData)
+      .catch(() => { if (!controller.signal.aborted) setFailed(true) })
+    return () => controller.abort()
+  }, [url])
+  const needed = enabled && !data
+  useEffect(() => needed ? load() : undefined, [needed, load])
+  return { data, failed: needed && failed, retry: load }
+}
+
 function App() {
   const searchInputRef = useRef(null)
   const [query, setQuery] = useState('')
@@ -537,10 +557,10 @@ function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true)
   const [fareType, setFareType] = useState('standard')
   const [mapMode, setMapMode] = useState('fare')
-  const [fareData, setFareData] = useState(null)
-  const [lineMetrics, setLineMetrics] = useState(null)
-  const [fareDataFailed, setFareDataFailed] = useState(false)
-  const [lineMetricsFailed, setLineMetricsFailed] = useState(false)
+  const fareStations = useJson(FARE_STATIONS_URL)
+  const standardFares = useJson(STANDARD_FARES_URL)
+  const businessFares = useJson(BUSINESS_FARES_URL, mapMode === 'fare' && fareType !== 'standard')
+  const lineMetrics = useJson(LINE_METRICS_URL)
   const minZoom = isMobile ? MOBILE_MIN_ZOOM : MIN_ZOOM
   const maxZoom = isMobile ? MOBILE_MAX_ZOOM : MAX_ZOOM
   useEffect(() => {
@@ -571,26 +591,11 @@ function App() {
     return () => window.removeEventListener('keydown', handleEscape)
   }, [isMobile, query, sidebarCollapsed])
   useEffect(() => {
-    fetch(LINE_METRICS_URL)
-      .then(response => {
-        if (!response.ok) throw new Error(`Failed to load ${LINE_METRICS_URL}`)
-        return response.json()
-      })
-      .then(setLineMetrics)
-      .catch(() => setLineMetricsFailed(true))
-  }, [])
-  useEffect(() => {
     setView(current => {
       const zoom = clamp(current.zoom, minZoom, maxZoom)
       return zoom === current.zoom ? current : zoomAroundCenter(current, zoom)
     })
   }, [minZoom, maxZoom])
-  useEffect(() => {
-    Promise.all([FARE_STATIONS_URL, STANDARD_FARES_URL, BUSINESS_FARES_URL].map(url => fetch(url).then(response => {
-      if (!response.ok) throw new Error(`Failed to load ${url}`)
-      return response.json()
-    }))).then(([stationIndex, standard, business]) => setFareData({ stationIndex, standard, business })).catch(() => setFareDataFailed(true))
-  }, [])
   const stationLineCounts = useMemo(() => {
     const counts = new Map()
     lines.forEach(line => line.st.forEach(station => counts.set(station.p, (counts.get(station.p) || 0) + 1)))
@@ -614,25 +619,26 @@ function App() {
   const activeLine = selectedStation?.line
   const fareModeLabel = fareType === 'business' ? '商务座票价' : fareType === 'difference' ? '商务座差价' : '普通车厢票价'
   const fareValues = useMemo(() => {
-    if (mapMode !== 'fare' || !selectedStation || !fareData) return null
+    if (mapMode !== 'fare' || !selectedStation || !fareStations.data) return null
+    const standard = standardFares.data?.matrix
+    const business = businessFares.data?.matrix
+    if (fareType !== 'business' && !standard || fareType !== 'standard' && !business) return null
     const stationsByName = new Map()
-    fareData.stationIndex.stations.forEach(station => {
+    fareStations.data.stations.forEach(station => {
       const name = normalizeStationName(station.name)
       if (!stationsByName.has(name)) stationsByName.set(name, station.index)
     })
     const originIndex = stationsByName.get(normalizeStationName(selectedStation.n))
-    const values = new Map()
-    stationsByName.forEach((stationIndex, name) => {
-      const value = fareType === 'difference'
-        ? fareData.business.matrix[originIndex][stationIndex] - fareData.standard.matrix[originIndex][stationIndex]
-        : fareData[fareType].matrix[originIndex][stationIndex]
-      values.set(name, value)
-    })
-    return values
-  }, [selectedStation, fareData, fareType, mapMode])
-  const metricGraph = useMemo(() => mapMode !== 'fare' && lineMetrics
-    ? buildMetricGraph(lineMetrics.edges, lineMetrics.transfers, mapMode)
-    : null, [lineMetrics, mapMode])
+    const getFare = {
+      standard: index => standard[originIndex][index],
+      business: index => business[originIndex][index],
+      difference: index => business[originIndex][index] - standard[originIndex][index]
+    }[fareType]
+    return new Map([...stationsByName].map(([name, index]) => [name, getFare(index)]))
+  }, [selectedStation, fareStations.data, standardFares.data, businessFares.data, fareType, mapMode])
+  const metricGraph = useMemo(() => mapMode !== 'fare' && lineMetrics.data
+    ? buildMetricGraph(lineMetrics.data.edges, lineMetrics.data.transfers, mapMode)
+    : null, [lineMetrics.data, mapMode])
   const travelValues = useMemo(() => {
     if (!selectedStation || !metricGraph) return null
     return shortestPaths(metricGraph, normalizeStationName(selectedStation.n))
@@ -645,12 +651,13 @@ function App() {
   const modeLabel = mapMode === 'duration' ? '含换乘的最短时长' : mapMode === 'distance' ? '最短里程' : fareModeLabel
   const modeUnit = mapMode === 'duration' ? '分钟' : mapMode === 'distance' ? '公里' : '元'
 
-  const dataFailed = mapMode === 'fare' ? fareDataFailed : lineMetricsFailed
+  const failedRequests = (mapMode === 'fare' ? [fareStations, standardFares, businessFares] : [lineMetrics])
+    .filter(request => request.failed)
   const mapNote = !selectedStation
     ? `点击任意站点，查看从该站前往全线网各站的${modeLabel}`
     : metricOverlay
       ? `当前显示从“${selectedStation.n}”出发的${modeLabel}（${modeUnit}）`
-      : dataFailed ? '数据加载失败，请检查网络后刷新页面' : '正在加载数据'
+      : '正在加载数据'
 
   const closeOverlaySidebar = () => {
     if (matchesMedia(OVERLAY_SIDEBAR_QUERY)) setSidebarCollapsed(true)
@@ -749,7 +756,9 @@ function App() {
           <MetroMap selectedLine={selectedLine} selectedStation={selectedStation} onStationSelect={selectStation} view={view} minZoom={minZoom} maxZoom={maxZoom} onViewChange={setView} metricOverlay={metricOverlay} />
         </div>
         {selectedStation && !metricOverlay && <div className="station-card"><button className="card-close" onClick={() => setSelectedStation(null)}><X size={16} /></button><div className="card-line" style={{ background: `#${activeLine.cl}` }}>{activeLine.ln}</div><div><p className="card-kicker">STATION DETAILS</p><h3>{selectedStation.n}</h3><span>{selectedStation.en}</span></div><div className="card-meta"><span>所属线路</span><b>{formatLineNumber(activeLine.ln)}</b></div></div>}
-        <div className="map-note"><span>ⓘ</span> {mapNote}</div>
+        <div className="map-note" role="status">{failedRequests.length
+          ? <>数据加载失败 <button onClick={() => failedRequests.forEach(request => request.retry())}>重试</button></>
+          : mapNote}</div>
       </section>
     </main>
   </div>

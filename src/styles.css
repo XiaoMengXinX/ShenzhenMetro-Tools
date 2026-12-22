@@ -593,3 +593,12 @@ body {
   fill: #344054;
   stroke: #fff;
 }
+
+.map-note button {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: #0d74ce;
+  font-size: inherit;
+  cursor: pointer;
+}
