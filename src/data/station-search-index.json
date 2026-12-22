@@ -1,5 +1,4 @@
 {
-  "schemaVersion": 1,
   "stations": [
     {
       "name": "爱联",
@@ -48,8 +47,8 @@
     },
     {
       "name": "百旺",
-      "full": "baiwanggangda",
-      "initials": "bwgd"
+      "full": "baiwang",
+      "initials": "bw"
     },
     {
       "name": "坂田",
@@ -138,8 +137,8 @@
     },
     {
       "name": "步涌",
-      "full": "buyong",
-      "initials": "by"
+      "full": "buchong",
+      "initials": "bc"
     },
     {
       "name": "草埔",
@@ -643,7 +642,7 @@
     },
     {
       "name": "回龙埔",
-      "full": "hulongpu",
+      "full": "huilongpu",
       "initials": "hlp"
     },
     {
@@ -783,7 +782,7 @@
     },
     {
       "name": "莲塘口岸",
-      "full": "liantangkoan",
+      "full": "liantangkouan",
       "initials": "ltka"
     },
     {
@@ -1028,7 +1027,7 @@
     },
     {
       "name": "坪山广场",
-      "full": "坪山广场",
+      "full": "pingshanguangchuang",
       "initials": "psgc"
     },
     {
@@ -1073,7 +1072,7 @@
     },
     {
       "name": "侨城北",
-      "full": "qiaochengbie",
+      "full": "qiaochengbei",
       "initials": "qcb"
     },
     {
@@ -1103,7 +1102,7 @@
     },
     {
       "name": "清湖北",
-      "full": "qinhubei",
+      "full": "qinghubei",
       "initials": "qhb"
     },
     {
@@ -1173,7 +1172,7 @@
     },
     {
       "name": "上李朗",
-      "full": "shanglilang",
+      "full": "shangliliang",
       "initials": "sll"
     },
     {
@@ -1258,8 +1257,8 @@
     },
     {
       "name": "深圳北",
-      "full": "shenzhenbei",
-      "initials": "szb"
+      "full": "shenzhenbeizhan",
+      "initials": "szbz"
     },
     {
       "name": "深圳湾公园",
@@ -1559,7 +1558,7 @@
     {
       "name": "新塘围",
       "full": "xintangwei",
-      "initials": "stw"
+      "initials": "xtw"
     },
     {
       "name": "新秀",
@@ -1618,7 +1617,7 @@
     },
     {
       "name": "阳台山东",
-      "full": "yangtaishangdong",
+      "full": "yangtaishandong",
       "initials": "ytsd"
     },
     {
@@ -1698,7 +1697,7 @@
     },
     {
       "name": "长岭陂",
-      "full": "changlingpo",
+      "full": "changlingpi",
       "initials": "clp"
     },
     {
@@ -1718,8 +1717,8 @@
     },
     {
       "name": "圳美",
-      "full": "shenmei",
-      "initials": "sm"
+      "full": "zhenmei",
+      "initials": "zm"
     },
     {
       "name": "中大",

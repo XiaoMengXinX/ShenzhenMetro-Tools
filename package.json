@@ -7,8 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "extract:metrics": "node tools/extract-line-metrics.mjs",
-    "extract:station-search": "node tools/extract-station-search-index.mjs"
+    "update:metroman": "node tools/update-metroman.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "latest",
