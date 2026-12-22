@@ -73,22 +73,22 @@
 .station-sequence {
   width: 18px;
   flex: none;
-  color: #a3adba;
-  font: 9px var(--font-digits);
+  color: #5b6878;
+  font-size: 12px;
 }
 
 .station-list-name {
   min-width: 0;
-  font-size: 11px;
+  font-size: 14px;
 }
 
 .transfer-tag {
   margin-left: auto;
-  padding: 2px 5px;
+  padding: 1px 7px;
   border-radius: 999px;
   background: #eef2f6;
-  color: #778493;
-  font-size: 8px;
+  color: #5b6878;
+  font-size: 12px;
 }
 
 .legend-dot.interchange {
@@ -234,11 +234,7 @@
 
   .map-toolbar {
     height: calc(58px + env(safe-area-inset-top));
-    padding: calc(9px + env(safe-area-inset-top)) 8px 9px 58px;
-    align-items: center;
-    justify-content: flex-start;
-    flex-direction: row;
-    gap: 0;
+    padding: calc(9px + env(safe-area-inset-top)) 6px 9px 56px;
   }
 
   .map-title {
@@ -247,63 +243,56 @@
 
   .map-tools {
     width: 100%;
-    min-width: 0;
     gap: 4px;
   }
 
-  .map-tools > button {
-    width: 32px;
-    min-width: 32px;
-    height: 34px;
+  .map-tools .search-button {
+    order: 0;
+    width: 40px;
+    height: 40px;
     justify-content: center;
     padding: 0;
-    overflow: hidden;
-    font-size: 0;
-  }
-
-  .map-tools > .reset-view-button {
-    display: grid;
-    place-items: center;
-    flex: 0 0 34px;
-    width: 34px;
-    min-width: 34px;
-    height: 34px;
-    padding: 0;
-    line-height: 0;
-  }
-
-  .map-tools > button svg {
-    display: block;
-    width: 17px;
-    height: 17px;
-    margin: 0;
-  }
-
-  .map-tools .fare-type-control button,
-  .map-tools .map-mode-control button {
-    flex: 1;
-    justify-content: center;
-    padding: 0 3px;
-    white-space: nowrap;
-    font-size: 10px;
   }
 
   .fare-type-control,
   .map-mode-control {
-    min-width: 0;
-    flex: 1;
+    height: 40px;
+    flex: auto;
+    padding: 2px;
+  }
+
+  .map-tools .fare-type-control button,
+  .map-tools .map-mode-control button {
+    height: 100%;
+    flex: auto;
+    justify-content: center;
+    padding: 0 3px;
+    white-space: nowrap;
+  }
+
+  .view-controls {
+    position: fixed;
+    z-index: 5;
+    right: calc(14px + env(safe-area-inset-right));
+    bottom: calc(40px + env(safe-area-inset-bottom));
+    flex-direction: column;
+  }
+
+  .view-controls .reset-view-button,
+  .zoom-control button {
+    width: 44px;
+    height: 44px;
+    justify-content: center;
+    padding: 0;
   }
 
   .zoom-control {
-    flex: none;
-  }
-
-  .zoom-control button {
-    padding: 0 5px;
+    height: auto;
+    flex-direction: column-reverse;
   }
 
   .zoom-control span {
-    width: 34px;
+    display: none;
   }
 
   .zoom-control button:disabled {
@@ -312,7 +301,7 @@
   }
 
   .map-canvas {
-    inset: calc(58px + env(safe-area-inset-top)) 6px calc(26px + env(safe-area-inset-bottom));
+    inset: calc(58px + env(safe-area-inset-top)) 6px calc(30px + env(safe-area-inset-bottom));
     border-radius: 12px;
   }
 
@@ -321,16 +310,8 @@
     bottom: calc(7px + env(safe-area-inset-bottom));
     left: 10px;
     overflow: hidden;
-    font-size: 9px;
     white-space: nowrap;
     text-overflow: ellipsis;
-  }
-
-  .station-card {
-    right: 10px;
-    bottom: calc(38px + env(safe-area-inset-bottom));
-    left: 10px;
-    width: auto;
   }
 }
 
@@ -348,7 +329,7 @@
 
     .map-canvas {
       right: max(10px, env(safe-area-inset-right));
-      bottom: max(36px, calc(26px + env(safe-area-inset-bottom)));
+      bottom: max(40px, calc(30px + env(safe-area-inset-bottom)));
       left: max(10px, env(safe-area-inset-left));
     }
 
@@ -358,10 +339,9 @@
       left: max(16px, env(safe-area-inset-left));
     }
 
-    .station-card {
-      right: max(16px, env(safe-area-inset-right));
-      bottom: max(48px, calc(38px + env(safe-area-inset-bottom)));
-      left: max(16px, env(safe-area-inset-left));
+    .view-controls {
+      right: max(20px, env(safe-area-inset-right));
+      bottom: max(50px, calc(40px + env(safe-area-inset-bottom)));
     }
 
     .sidebar,
@@ -396,21 +376,18 @@
   }
 
   .sidebar h1,
-  .map-title h2,
-  .station-card h3 {
+  .map-title h2 {
     color: #f4f7fb;
   }
 
   .eyebrow,
   .map-kicker,
-  .card-kicker,
   .section-label,
   .station-count,
   .search-results small,
   .station-sequence,
-  .map-note,
-  .card-meta,
-  .station-card > div:nth-child(3) > span {
+  .search-results p,
+  .map-note {
     color: #8492a5;
   }
 
@@ -458,6 +435,10 @@
 
   .search-results button {
     background: #131c27;
+  }
+
+  .map-note button {
+    color: #70b8ff;
   }
 
   .search-results button:hover,
@@ -549,16 +530,6 @@
 
   .zoom-control span {
     color: #9aa8b8;
-  }
-
-  .station-card {
-    background: #151f2b;
-    border-color: #2c394b;
-    box-shadow: 0 12px 30px rgb(0 0 0 / 38%);
-  }
-
-  .card-meta b {
-    color: #c4cfdb;
   }
 
   .sidebar-backdrop {

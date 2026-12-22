@@ -28,6 +28,20 @@ body {
   margin: 0;
 }
 
+.section-label,
+.line-badge,
+.station-count,
+.station-sequence,
+.zoom-control span,
+.fare-marker text {
+  font-family: var(--font-digits);
+}
+
+button,
+input {
+  font-family: inherit;
+}
+
 .app-shell {
   height: 100vh;
   display: flex;
@@ -63,11 +77,10 @@ body {
 }
 
 .eyebrow,
-.map-kicker,
-.card-kicker {
-  font: 10px var(--font-digits);
-  letter-spacing: .18em;
-  color: #a0a9b6;
+.map-kicker {
+  font-size: 12px;
+  letter-spacing: .12em;
+  color: #5b6878;
   margin: 0 0 7px;
 }
 
@@ -85,7 +98,7 @@ body {
   border: 1px solid #e2e7ee;
   background: #fff;
   border-radius: 8px;
-  color: #6f7d8d;
+  color: #5b6878;
   font-size: 12px;
   padding: 8px 10px;
   cursor: pointer;
@@ -98,7 +111,7 @@ body {
   display: flex;
   align-items: center;
   padding: 0 12px;
-  color: #a5afbb;
+  color: #5b6878;
   gap: 9px;
   background: #fbfcfd;
 }
@@ -114,16 +127,18 @@ body {
   background: transparent;
   min-width: 0;
   width: 100%;
-  font-family: inherit;
-  font-size: 13px;
+  font-size: 14px;
   color: #253148;
 }
 
-.search-box button,
-.card-close {
+.search-box button {
   border: 0;
   background: none;
-  color: #9da8b5;
+  color: #5b6878;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin-right: -10px;
   padding: 0;
   display: grid;
   place-items: center;
@@ -153,6 +168,7 @@ body {
   gap: 9px;
   padding: 11px 13px;
   text-align: left;
+  font-size: 14px;
   color: #243148;
   cursor: pointer;
 }
@@ -170,8 +186,8 @@ body {
 
 .search-results small {
   margin-left: auto;
-  color: #a1acb9;
-  font-size: 10px;
+  color: #5b6878;
+  font-size: 12px;
 }
 
 .result-dot {
@@ -183,8 +199,8 @@ body {
 .section-label {
   display: flex;
   justify-content: space-between;
-  color: #9ba6b2;
-  font: 10px var(--font-digits);
+  color: #5b6878;
+  font-size: 12px;
   letter-spacing: .08em;
   margin: 27px 2px 10px;
 }
@@ -224,7 +240,8 @@ body {
   border-radius: 7px;
   display: grid;
   place-items: center;
-  font: bold 11px var(--font-digits);
+  font-size: 12px;
+  font-weight: 700;
   flex: none;
 }
 
@@ -237,12 +254,12 @@ body {
 
 .station-count {
   margin-left: auto;
-  color: #a5afbb;
-  font: 10px var(--font-digits);
+  color: #5b6878;
+  font-size: 12px;
 }
 
 .line-chevron {
-  color: #b8c0ca;
+  color: #5b6878;
   transition: transform .2s;
 }
 
@@ -257,8 +274,8 @@ body {
 .legend {
   display: flex;
   gap: 15px;
-  color: #778493;
-  font-size: 10px;
+  color: #5b6878;
+  font-size: 12px;
 }
 
 .legend span {
@@ -312,6 +329,18 @@ body {
   gap: 10px;
 }
 
+/* Keeps the button next to visible controls when the fare types are hidden. */
+.search-button {
+  order: 1;
+}
+
+.view-controls {
+  order: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .zoom-control {
   height: 34px;
   display: flex;
@@ -327,14 +356,14 @@ body {
   border: 0;
   border-radius: 0;
   padding: 0 10px;
-  color: #7b8795;
+  color: #5b6878;
 }
 
 .zoom-control span {
   width: 50px;
   text-align: center;
-  color: #8d98a7;
-  font: 10px var(--font-digits);
+  color: #5b6878;
+  font-size: 12px;
 }
 
 .map-canvas {
@@ -355,81 +384,12 @@ body {
   filter: brightness(.85);
 }
 
-.station-card {
-  position: absolute;
-  left: 59px;
-  bottom: 65px;
-  width: 260px;
-  min-height: 132px;
-  background: #fff;
-  border: 1px solid #e6ebf0;
-  border-radius: 13px;
-  padding: 19px;
-  display: flex;
-  gap: 13px;
-  box-shadow: 0 12px 30px #1720331c;
-  z-index: 3;
-}
-
-.card-close {
-  position: absolute;
-  right: 12px;
-  top: 12px;
-}
-
-.card-line {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  color: #fff;
-  display: grid;
-  place-items: center;
-  font: bold 13px var(--font-digits);
-  flex: none;
-}
-
-.card-kicker {
-  font-size: 9px;
-  margin-bottom: 3px;
-}
-
-.station-card h3 {
-  margin: 0;
-  font-size: 21px;
-  letter-spacing: -.04em;
-}
-
-.station-card > div:nth-child(3) > span {
-  font: 10px var(--font-digits);
-  color: #a4afbb;
-}
-
-.card-meta {
-  position: absolute;
-  left: 19px;
-  bottom: 15px;
-  display: flex;
-  gap: 8px;
-  font-size: 10px;
-  color: #9ba7b4;
-}
-
-.card-meta b {
-  color: #536276;
-  font-weight: 500;
-}
-
 .map-note {
   position: absolute;
-  bottom: 15px;
+  bottom: 14px;
   left: 36px;
-  color: #a3adb9;
-  font-size: 10px;
-}
-
-.map-note span {
-  font-size: 13px;
-  margin-right: 4px;
+  color: #5b6878;
+  font-size: 12px;
 }
 
 @media (max-width: 1200px) {
@@ -448,7 +408,7 @@ body {
 
 /* Match the typography emitted by the original Shenzhen Metro renderer. */
 .station-label {
-  font: 400 12px var(--font-system);
+  font-size: 12px;
   fill: #111;
   paint-order: stroke;
   stroke: rgba(255, 255, 255, .94);
@@ -460,12 +420,6 @@ body {
 
 .map-line-label {
   pointer-events: none;
-}
-
-.map-line-label text {
-  fill: #fff;
-  font-family: var(--font-system);
-  font-weight: 400;
 }
 
 .map-line-label-number {
@@ -510,7 +464,7 @@ body {
   border: 1px solid #dfe5ec;
   border-radius: 9px;
   background: rgba(255, 255, 255, .94);
-  color: #718092;
+  color: #5b6878;
   box-shadow: 0 5px 18px #17203318;
   cursor: pointer;
   transition: background .18s, color .18s, transform .18s;
@@ -540,7 +494,7 @@ body {
   border-radius: 6px;
   padding: 0 10px;
   background: transparent;
-  color: #8995a4;
+  color: #5b6878;
   box-shadow: none;
 }
 
@@ -560,7 +514,8 @@ body {
 }
 
 .fare-marker text {
-  font: 900 14px var(--font-digits);
+  font-size: 14px;
+  font-weight: 900;
   paint-order: stroke;
   stroke: #fff;
   stroke-width: .55px;
@@ -571,9 +526,6 @@ body {
 }
 
 .fare-marker.is-origin text {
-  font-family: var(--font-system);
-  font-size: 14px;
-  font-weight: 900;
   paint-order: normal;
   stroke: none;
 }
