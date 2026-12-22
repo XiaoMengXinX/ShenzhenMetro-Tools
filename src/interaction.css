@@ -107,6 +107,11 @@
   will-change: transform;
 }
 
+/* Without this, every zoom level lays out all labels with a new font size. */
+.metro-svg text {
+  text-rendering: geometricPrecision;
+}
+
 .station-hit-target {
   fill: transparent;
   stroke: none;
