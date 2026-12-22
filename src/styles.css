@@ -1,5 +1,20 @@
+/* DM Mono reduced to digits, "." and "%"; other characters use the system font. */
+@font-face {
+  font-family: 'DM Mono Digits';
+  font-weight: 400;
+  src: url('./fonts/dm-mono-digits-400.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'DM Mono Digits';
+  font-weight: 500;
+  src: url('./fonts/dm-mono-digits-500.woff2') format('woff2');
+}
+
 :root {
-  font-family: 'Manrope', 'Noto Sans SC', sans-serif;
+  --font-system: system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-digits: 'DM Mono Digits', var(--font-system);
+  font-family: var(--font-system);
   color: #172033;
   background: #f5f7fa;
   font-synthesis: none;
@@ -50,7 +65,7 @@ body {
 .eyebrow,
 .map-kicker,
 .card-kicker {
-  font: 10px 'DM Mono';
+  font: 10px var(--font-digits);
   letter-spacing: .18em;
   color: #a0a9b6;
   margin: 0 0 7px;
@@ -161,7 +176,7 @@ body {
   display: flex;
   justify-content: space-between;
   color: #9ba6b2;
-  font: 10px 'DM Mono';
+  font: 10px var(--font-digits);
   letter-spacing: .08em;
   margin: 27px 2px 10px;
 }
@@ -201,7 +216,7 @@ body {
   border-radius: 7px;
   display: grid;
   place-items: center;
-  font: bold 11px 'DM Mono';
+  font: bold 11px var(--font-digits);
   flex: none;
 }
 
@@ -215,7 +230,7 @@ body {
 .station-count {
   margin-left: auto;
   color: #a5afbb;
-  font: 10px 'DM Mono';
+  font: 10px var(--font-digits);
 }
 
 .line-chevron {
@@ -311,7 +326,7 @@ body {
   width: 50px;
   text-align: center;
   color: #8d98a7;
-  font: 10px 'DM Mono';
+  font: 10px var(--font-digits);
 }
 
 .map-canvas {
@@ -361,7 +376,7 @@ body {
   color: #fff;
   display: grid;
   place-items: center;
-  font: bold 13px 'DM Mono';
+  font: bold 13px var(--font-digits);
   flex: none;
 }
 
@@ -377,7 +392,7 @@ body {
 }
 
 .station-card > div:nth-child(3) > span {
-  font: 10px 'DM Mono';
+  font: 10px var(--font-digits);
   color: #a4afbb;
 }
 
@@ -425,7 +440,7 @@ body {
 
 /* Match the typography emitted by the original Shenzhen Metro renderer. */
 .station-label {
-  font: 400 12px 'Microsoft YaHei', 'Noto Sans SC', Arial, sans-serif;
+  font: 400 12px var(--font-system);
   fill: #111;
   paint-order: stroke;
   stroke: rgba(255, 255, 255, .94);
@@ -441,7 +456,7 @@ body {
 
 .map-line-label text {
   fill: #fff;
-  font-family: 'Microsoft YaHei', 'Noto Sans SC', Arial, sans-serif;
+  font-family: var(--font-system);
   font-weight: 400;
 }
 
@@ -537,7 +552,7 @@ body {
 }
 
 .fare-marker text {
-  font: 900 14px 'DM Mono', 'Microsoft YaHei', sans-serif;
+  font: 900 14px var(--font-digits);
   paint-order: stroke;
   stroke: #fff;
   stroke-width: .55px;
@@ -548,7 +563,7 @@ body {
 }
 
 .fare-marker.is-origin text {
-  font-family: 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  font-family: var(--font-system);
   font-size: 14px;
   font-weight: 900;
   paint-order: normal;
