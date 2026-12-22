@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, LocateFixed, Map, Minus, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from 'lucide-react'
 import metroNetwork from './data/metro-network.json'
 import stationSearchIndex from './data/station-search-index.json'
-import { APP_VERSION, STARTUP_LOAD_MODE } from './pwa-updater.js'
+import { APP_VERSION, STARTUP_LOAD_MODE } from './pwa.js'
 import './styles.css'
 import './interaction.css'
 

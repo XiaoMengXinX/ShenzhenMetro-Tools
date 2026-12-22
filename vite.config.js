@@ -1,25 +1,23 @@
+import { readFile } from 'node:fs/promises'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-const appVersion = process.env.VERCEL_GIT_COMMIT_SHA
-  || process.env.GITHUB_SHA
-  || `local-${Date.now().toString(36)}`
+const appVersion = process.env.VERCEL_GIT_COMMIT_SHA || `local-${Date.now().toString(36)}`
 
-const versionPayload = JSON.stringify({ version: appVersion })
-
-const versionEndpoint = () => ({
-  name: 'app-version-endpoint',
-  configureServer(server) {
-    server.middlewares.use((request, response, next) => {
-      if (new URL(request.url, 'http://localhost').pathname !== '/version.json') return next()
-      response.statusCode = 200
-      response.setHeader('Content-Type', 'application/json; charset=utf-8')
-      response.setHeader('Cache-Control', 'no-store')
-      response.end(versionPayload)
+const serviceWorker = () => ({
+  name: 'service-worker',
+  apply: 'build',
+  enforce: 'post',
+  async generateBundle(_, bundle) {
+    const source = await readFile(new URL('./src/sw.js', import.meta.url), 'utf8')
+    const assets = Object.keys(bundle).filter(name => name.startsWith('assets/')).map(name => `/${name}`)
+    this.emitFile({
+      type: 'asset',
+      fileName: 'sw.js',
+      source: source
+        .replace('${__APP_VERSION__}', appVersion)
+        .replace('...__APP_ASSETS__', assets.map(asset => `'${asset}'`).join(',\n  '))
     })
-  },
-  generateBundle() {
-    this.emitFile({ type: 'asset', fileName: 'version.json', source: versionPayload })
   }
 })
 
@@ -27,5 +25,5 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(appVersion)
   },
-  plugins: [react(), versionEndpoint()]
+  plugins: [react(), serviceWorker()]
 })
