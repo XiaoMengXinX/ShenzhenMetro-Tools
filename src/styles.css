@@ -139,7 +139,8 @@ body {
   border: 1px solid #e4e9ef;
   border-radius: 10px;
   box-shadow: 0 12px 30px #1720331a;
-  overflow: hidden;
+  max-height: min(368px, 50dvh);
+  overflow-y: auto;
   z-index: 5;
 }
 
@@ -154,6 +155,13 @@ body {
   text-align: left;
   color: #243148;
   cursor: pointer;
+}
+
+.search-results p {
+  margin: 0;
+  padding: 14px;
+  color: #5b6878;
+  font-size: 14px;
 }
 
 .search-results button:hover {

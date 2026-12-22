@@ -39,6 +39,18 @@ const formatLineNumber = (lineNumber) => lineNumber.endsWith('支')
   : `${lineNumber}号线`
 const normalizeSearchText = (value) => value.trim().toLowerCase().replace(/[\s'’·-]+/g, '')
 const stationPinyin = new Map(stationSearchIndex.stations.map(station => [station.name, station]))
+const getSearchRank = (station, search) => {
+  const { full, initials } = stationPinyin.get(normalizeStationName(station.n))
+  const terms = [normalizeSearchText(station.n), full, initials]
+  const matchers = [term => term === search, term => term.startsWith(search), term => term.includes(search)]
+  for (const [matchLevel, matches] of matchers.entries()) {
+    const termIndex = terms.findIndex(matches)
+    if (termIndex >= 0) return matchLevel * terms.length + termIndex
+  }
+  return normalizeSearchText(station.en).includes(search) ? matchers.length * terms.length : -1
+}
+// Safari ends the composition before the keydown that confirmed it, but still reports key code 229.
+const isComposing = event => event.isComposing || event.keyCode === 229
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
 const worldPointAt = (cursor, { zoom, pan }) => ({
   x: (cursor.x - pan.x - MAP_VIEWBOX.x * (1 - zoom)) / zoom,
@@ -539,7 +551,7 @@ function App() {
   }, [])
   useEffect(() => {
     const handleEscape = event => {
-      if (event.key !== 'Escape' || event.isComposing || isMobile) return
+      if (event.key !== 'Escape' || isComposing(event) || isMobile) return
 
       const searchIsActive = query || document.activeElement === searchInputRef.current
       if (searchIsActive) {
@@ -592,19 +604,12 @@ function App() {
     return [...uniqueStations.values()]
   }, [])
   const filteredStations = useMemo(() => {
-    const search = normalizeSearchText(query)
+    const search = normalizeSearchText(query).replace(/(.)站$/, '$1')
     if (!search) return []
     return stations
-      .map(station => {
-        const pinyin = stationPinyin.get(normalizeStationName(station.n))
-        const terms = [station.n, station.en, pinyin.full, pinyin.initials].map(normalizeSearchText)
-        const matchIndex = terms.findIndex(term => term.includes(search))
-        if (matchIndex < 0) return null
-        const startsWith = terms.some(term => term.startsWith(search))
-        return { ...station, searchScore: startsWith ? matchIndex : matchIndex + 10 }
-      })
-      .filter(Boolean)
-      .sort((a, b) => a.searchScore - b.searchScore || a.n.localeCompare(b.n, 'zh-CN'))
+      .map(station => ({ ...station, searchRank: getSearchRank(station, search) }))
+      .filter(station => station.searchRank >= 0)
+      .sort((a, b) => a.searchRank - b.searchRank || a.n.localeCompare(b.n, 'zh-CN'))
   }, [query, stations])
   const activeLine = selectedStation?.line
   const fareModeLabel = fareType === 'business' ? '商务座票价' : fareType === 'difference' ? '商务座差价' : '普通车厢票价'
@@ -662,6 +667,10 @@ function App() {
     setView(viewCenteredOnStation(station, maxZoom))
     closeOverlaySidebar()
   }
+  const selectSearchResult = station => {
+    selectStationFromList(station, station.line)
+    setQuery('')
+  }
   const selectLine = (lineId) => {
     const willExpand = expandedLine !== lineId
     setExpandedLine(willExpand ? lineId : null)
@@ -683,8 +692,10 @@ function App() {
       <aside className={`sidebar ${sidebarCollapsed ? 'is-collapsed' : ''}`} inert={sidebarCollapsed}>
         <div className="sidebar-heading"><div><button className="eyebrow eyebrow-toggle" type="button" onClick={() => setShowBuildInfo(value => !value)} title="查看版本和加载方式">{showBuildInfo ? `${APP_VERSION.slice(0, 12)} · ${STARTUP_LOAD_MODE}` : 'SHENZHEN METRO'}</button><h1>线路图</h1></div><button className="filter-button" onClick={clearAll}><MapIcon size={17} /> 总览</button></div>
         <div className="search-area">
-          <div className="search-box"><Search size={18} /><input ref={searchInputRef} value={query} onChange={e => setQuery(e.target.value)} placeholder="搜索站名、拼音或简拼" />{query && <button onClick={() => setQuery('')} aria-label="清除搜索"><X size={15} /></button>}</div>
-          {filteredStations.length > 0 && <div className="search-results">{filteredStations.slice(0, 8).map(item => <button key={`${item.line.ls}-${item.p}`} onClick={() => { selectStationFromList(item, item.line); setQuery('') }}><span className="result-dot" style={{ background: `#${item.line.cl}` }} /><span>{item.n}</span><small>{formatLineNumber(item.line.ln)}</small></button>)}</div>}
+          <div className="search-box"><Search size={18} /><input ref={searchInputRef} value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !isComposing(e.nativeEvent) && filteredStations.length) selectSearchResult(filteredStations[0]) }} enterKeyHint="search" aria-label="搜索站点" placeholder="搜索站名、拼音或简拼" />{query && <button onClick={() => setQuery('')} aria-label="清除搜索"><X size={15} /></button>}</div>
+          {query.trim() && <div className="search-results">{filteredStations.length
+            ? filteredStations.map(item => <button key={item.p} onClick={() => selectSearchResult(item)}><span className="result-dot" style={{ background: `#${item.line.cl}` }} /><span>{item.n}</span><small>{formatLineNumber(item.line.ln)}</small></button>)
+            : <p>没有找到相关站点</p>}</div>}
         </div>
         <div className="section-label"><span>线路列表</span><span>{lines.length} 条线路</span></div>
         <div className="line-list">{lines.map(line => {
