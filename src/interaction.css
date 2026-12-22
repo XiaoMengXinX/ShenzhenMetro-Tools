@@ -336,7 +336,7 @@
     .map-note {
       right: max(16px, env(safe-area-inset-right));
       bottom: max(16px, calc(7px + env(safe-area-inset-bottom)));
-      left: max(16px, env(safe-area-inset-left));
+      left: 28px;
     }
 
     .view-controls {
