@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, LocateFixed, Map, Minus, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from 'lucide-react'
+import { ChevronDown, LocateFixed, Map as MapIcon, Minus, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from 'lucide-react'
 import metroNetwork from './data/metro-network.json'
 import stationSearchIndex from './data/station-search-index.json'
 import { APP_VERSION, STARTUP_LOAD_MODE } from './pwa.js'
@@ -12,9 +12,12 @@ const BUSINESS_FARES_URL = '/data/metro-fares-business.json'
 const LINE_METRICS_URL = '/data/metro-line-metrics.json'
 const MIN_ZOOM = 0.65
 const MOBILE_MIN_ZOOM = 1
-const MOBILE_DEFAULT_ZOOM = 1
 const MAX_ZOOM = 5
 const MOBILE_MAX_ZOOM = 10
+const DEFAULT_VIEW = { zoom: 1, pan: { x: 0, y: 0 } }
+const MOBILE_QUERY = '(max-width: 720px)'
+// Below this width the sidebar covers the map instead of sitting beside it.
+const OVERLAY_SIDEBAR_QUERY = '(max-width: 1099px)'
 const MAP_VIEWBOX = { x: -40, y: -260, w: 2680, h: 1850 }
 // Fraction of the viewport drawn beyond each edge, so panning reveals pixels
 // that are already rasterized. Must match the .metro-svg inset in interaction.css.
@@ -25,29 +28,34 @@ const MAP_SVG_VIEWBOX = [
   MAP_VIEWBOX.w * (1 + 2 * MAP_OVERSCAN),
   MAP_VIEWBOX.h * (1 + 2 * MAP_OVERSCAN)
 ].join(' ')
+const VIEW_CENTER = { x: MAP_VIEWBOX.x + MAP_VIEWBOX.w / 2, y: MAP_VIEWBOX.y + MAP_VIEWBOX.h / 2 }
 const MAX_LAYER_MAGNIFICATION = 2
 const VIEW_SETTLE_DELAY = 150
-const isMobileViewport = () => globalThis.matchMedia?.('(max-width: 720px)').matches ?? false
-const normalizeLineName = (name) => name.replace('地铁', '').replace(/（.*?）|\(.*?\)/g, '')
+const lines = metroNetwork.l
+const matchesMedia = query => window.matchMedia(query).matches
 const normalizeStationName = (name) => name.replace(/站$/, '')
 const formatLineNumber = (lineNumber) => lineNumber.endsWith('支')
   ? `${lineNumber.slice(0, -1)}号线支线`
   : `${lineNumber}号线`
 const normalizeSearchText = (value) => value.trim().toLowerCase().replace(/[\s'’·-]+/g, '')
-const stationPinyin = new globalThis.Map(stationSearchIndex.stations.map(station => [station.name, station]))
-const centerPanForStation = (station, zoom) => {
-  const [stationX, stationY] = station.p.split(' ').map(Number)
-  const centerX = MAP_VIEWBOX.x + MAP_VIEWBOX.w / 2
-  const centerY = MAP_VIEWBOX.y + MAP_VIEWBOX.h / 2
-  return {
-    x: centerX - MAP_VIEWBOX.x * (1 - zoom) - stationX * zoom,
-    y: centerY - MAP_VIEWBOX.y * (1 - zoom) - stationY * zoom
+const stationPinyin = new Map(stationSearchIndex.stations.map(station => [station.name, station]))
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
+const worldPointAt = (cursor, { zoom, pan }) => ({
+  x: (cursor.x - pan.x - MAP_VIEWBOX.x * (1 - zoom)) / zoom,
+  y: (cursor.y - pan.y - MAP_VIEWBOX.y * (1 - zoom)) / zoom
+})
+const viewWithPointAt = (cursor, worldPoint, zoom) => ({
+  zoom,
+  pan: {
+    x: cursor.x - MAP_VIEWBOX.x * (1 - zoom) - zoom * worldPoint.x,
+    y: cursor.y - MAP_VIEWBOX.y * (1 - zoom) - zoom * worldPoint.y
   }
-}
-const getStationFocusZoom = (maxZoom) => {
-  const viewportShortSide = Math.min(globalThis.innerWidth || 1280, globalThis.innerHeight || 800)
-  const responsiveZoom = Math.round((1200 / viewportShortSide) * 10) / 10
-  return Math.min(maxZoom, Math.max(2, responsiveZoom))
+})
+const zoomAroundCenter = (view, zoom) => viewWithPointAt(VIEW_CENTER, worldPointAt(VIEW_CENTER, view), zoom)
+const viewCenteredOnStation = (station, maxZoom) => {
+  const [x, y] = station.p.split(' ').map(Number)
+  const responsiveZoom = Math.round((1200 / Math.min(window.innerWidth, window.innerHeight)) * 10) / 10
+  return viewWithPointAt(VIEW_CENTER, { x, y }, clamp(responsiveZoom, 2, maxZoom))
 }
 
 // CSS transform that moves the layer drawn for `drawn` to where `view` belongs.
@@ -73,9 +81,9 @@ const layerCoversViewport = ({ x, y, scale }, viewport) => {
 }
 
 const buildMetricGraph = (edges, transfers, metric) => {
-  const graph = new globalThis.Map()
-  const stationStates = new globalThis.Map()
-  const stateNames = new globalThis.Map()
+  const graph = new Map()
+  const stationStates = new Map()
+  const stateNames = new Map()
   const stateId = (lineCode, station) => `${lineCode}\u0000${station}`
   const registerState = (lineCode, station) => {
     const state = stateId(lineCode, station)
@@ -92,10 +100,8 @@ const buildMetricGraph = (edges, transfers, metric) => {
     const from = registerState(edge.lineCode, edge.from)
     const to = registerState(edge.lineCode, edge.to)
     if (metric === 'duration') {
-      const forwardRunning = edge.forwardRunningSeconds ?? edge.runningSeconds
-      const reverseRunning = edge.reverseRunningSeconds ?? edge.runningSeconds
-      addEdge(from, to, forwardRunning)
-      addEdge(to, from, reverseRunning)
+      addEdge(from, to, edge.forwardRunningSeconds)
+      addEdge(to, from, edge.reverseRunningSeconds)
     } else {
       addEdge(from, to, edge.distanceMeters)
       addEdge(to, from, edge.distanceMeters)
@@ -110,9 +116,8 @@ const buildMetricGraph = (edges, transfers, metric) => {
 }
 
 const shortestPaths = ({ graph, stationStates, stateNames }, origin) => {
-  const originStates = stationStates.get(origin) || []
-  if (!originStates.length) return new globalThis.Map()
-  const distances = new globalThis.Map(originStates.map(state => [state, 0]))
+  const originStates = stationStates.get(origin)
+  const distances = new Map(originStates.map(state => [state, 0]))
   const queue = originStates.map(state => ({ state, distance: 0 }))
   while (queue.length) {
     let bestIndex = 0
@@ -121,14 +126,14 @@ const shortestPaths = ({ graph, stationStates, stateNames }, origin) => {
     }
     const [current] = queue.splice(bestIndex, 1)
     if (current.distance !== distances.get(current.state)) continue
-    for (const edge of graph.get(current.state) || []) {
+    for (const edge of graph.get(current.state)) {
       const nextDistance = current.distance + edge.weight
       if (nextDistance >= (distances.get(edge.to) ?? Infinity)) continue
       distances.set(edge.to, nextDistance)
       queue.push({ state: edge.to, distance: nextDistance })
     }
   }
-  const stationDistances = new globalThis.Map()
+  const stationDistances = new Map()
   distances.forEach((distance, state) => {
     const station = stateNames.get(state)
     if (distance < (stationDistances.get(station) ?? Infinity)) stationDistances.set(station, distance)
@@ -175,7 +180,7 @@ const MapArtwork = React.memo(function MapArtwork({ displayLinePaths, stationGro
     })}
     {stationGroups.map(station => {
       const [x, y] = station.p.split(' ').map(Number)
-      const active = selectedStation?.sid === station.sid
+      const active = selectedStation?.p === station.p
       const interchange = station.lines.length > 1
       const selectedStationLine = station.lines.find(line => line.ls === selectedLine)
       const line = selectedStationLine || station.lines[0]
@@ -189,7 +194,6 @@ const MapArtwork = React.memo(function MapArtwork({ displayLinePaths, stationGro
       const [x, y] = station.p.split(' ').map(Number)
       const isOrigin = selectedStation?.p === station.p
       const rawValue = metricOverlay.values.get(normalizeStationName(station.n))
-      if (!isOrigin && rawValue === undefined) return null
       const color = isOrigin ? '#16a34a' : `#${station.lines[0].cl}`
       const value = isOrigin ? '起' : formatMetricValue(rawValue, metricOverlay.mode)
       const width = isOrigin ? 25 : Math.max(25, 10 + value.length * 8)
@@ -203,20 +207,15 @@ const MapArtwork = React.memo(function MapArtwork({ displayLinePaths, stationGro
       const fareNudge = metricOverlay ? {
         0: [0, -2], 1: [2, -1], 2: [2, 0], 3: [2, 1],
         4: [0, 2], 5: [-2, 1], 6: [-2, 0], 7: [-2, -1]
-      }[direction] || [0, 0] : [0, 0]
+      }[direction] : [0, 0]
       return <g key={`label-${station.p}`} className="station-label-group" onPointerUp={event => onStationPointerUp(event, station, station.lines[0])} onClick={() => onStationClick(station, station.lines[0])}>
         <text x={x + fareNudge[0]} y={y + fareNudge[1]} textAnchor={anchor} className="station-label">{station.n}</text>
       </g>
     })}
     {!metricOverlay && displayLinePaths.flatMap(line => {
-      const positions = OFFICIAL_LINE_LABEL_POSITIONS[line.ls]
-        || line.lp.map(point => {
-          const [x, y] = point.split(' ').map(Number)
-          return [x + LEGACY_MAP_OFFSET.x, y + LEGACY_MAP_OFFSET.y - 15]
-        })
       const branch = line.ln.includes('支')
       const number = line.ln.replace('支', '')
-      return positions.map(([legacyX, legacyY], index) => <g key={`line-label-${line.ls}-${index}`} className={`map-line-label ${selectedLine && selectedLine !== line.ls ? 'line-label-muted' : ''}`} transform={`translate(${legacyX - LEGACY_MAP_OFFSET.x} ${legacyY - LEGACY_MAP_OFFSET.y})`}>
+      return OFFICIAL_LINE_LABEL_POSITIONS[line.ls].map(([legacyX, legacyY], index) => <g key={`line-label-${line.ls}-${index}`} className={`map-line-label ${selectedLine && selectedLine !== line.ls ? 'line-label-muted' : ''}`} transform={`translate(${legacyX - LEGACY_MAP_OFFSET.x} ${legacyY - LEGACY_MAP_OFFSET.y})`}>
         <rect width="65" height="30" rx="3" fill={selectedLine && selectedLine !== line.ls ? '#8f98a3' : `#${line.cl}`} />
         <text x="18" y="24" textAnchor="middle" className="map-line-label-number">{number}</text>
         <text x="48" y="15" textAnchor="middle" className="map-line-label-cn">{branch ? '支线' : '号线'}</text>
@@ -226,17 +225,15 @@ const MapArtwork = React.memo(function MapArtwork({ displayLinePaths, stationGro
   </>
 })
 
-function MetroMap({ lines, selectedLine, selectedStation, onStationSelect, zoom, minZoom, maxZoom, pan, onZoomChange, onPanChange, metricOverlay }) {
-  const BASE = MAP_VIEWBOX
+function MetroMap({ selectedLine, selectedStation, onStationSelect, view, minZoom, maxZoom, onViewChange, metricOverlay }) {
   const viewportRef = useRef(null)
   const [viewportSize, setViewportSize] = useState({ width: 1, height: 1 })
   useEffect(() => {
     const element = viewportRef.current
-    if (!element) return undefined
-    const update = () => setViewportSize({ width: element.clientWidth || 1, height: element.clientHeight || 1 })
+    const update = () => setViewportSize({ width: element.clientWidth, height: element.clientHeight })
     const preventNativeTouch = (event) => {
       if (event.cancelable) event.preventDefault()
-      if (event.type === 'touchstart') globalThis.getSelection?.()?.removeAllRanges()
+      if (event.type === 'touchstart') window.getSelection().removeAllRanges()
     }
     update()
     const observer = new ResizeObserver(update)
@@ -258,16 +255,14 @@ function MetroMap({ lines, selectedLine, selectedStation, onStationSelect, zoom,
   // geometrically incorrect map (the original map uses hand-routed bends).
   const linePaths = useMemo(() => lines.map(line => ({
     ...line,
-    pointString: line.c.join(' '),
-    points: line.c.map(point => point.split(' ').map(Number)),
-    stations: line.st.map(station => ({ ...station, coords: station.p.split(' ').map(Number) }))
-  })), [lines])
+    pointString: line.c.join(' ')
+  })), [])
   const displayLinePaths = useMemo(() => selectedLine
     ? [...linePaths].sort((a, b) => Number(a.ls === selectedLine) - Number(b.ls === selectedLine))
     : linePaths, [linePaths, selectedLine])
   const stationGroups = useMemo(() => {
-    const groups = new globalThis.Map()
-    linePaths.forEach(line => line.stations.forEach(station => {
+    const groups = new Map()
+    linePaths.forEach(line => line.st.forEach(station => {
       const key = station.p
       if (!groups.has(key)) groups.set(key, { ...station, lines: [] })
       groups.get(key).lines.push(line)
@@ -311,58 +306,61 @@ function MetroMap({ lines, selectedLine, selectedStation, onStationSelect, zoom,
     })
   }, [stationGroups])
   const pointer = useRef(null)
-  const activePointers = useRef(new globalThis.Map())
+  const activePointers = useRef(new Map())
   const pinch = useRef(null)
   const lastTap = useRef(null)
   const doubleTapZoom = useRef(null)
   const suppressClick = useRef(false)
   const touchStationActivated = useRef(false)
   const animationFrame = useRef(null)
-  const pendingView = useRef(null)
-  const viewState = useRef({ zoom, pan })
+  const viewState = useRef(view)
   const onStationSelectRef = useRef(onStationSelect)
-  viewState.current = { zoom, pan }
+  if (animationFrame.current === null) viewState.current = view
   onStationSelectRef.current = onStationSelect
   useEffect(() => () => {
     if (animationFrame.current !== null) cancelAnimationFrame(animationFrame.current)
   }, [])
-  const scheduleViewChange = (nextPan, nextZoom) => {
-    viewState.current = { pan: nextPan, zoom: nextZoom }
-    pendingView.current = viewState.current
+  const scheduleViewChange = (nextView) => {
+    viewState.current = nextView
     if (animationFrame.current !== null) return
     animationFrame.current = requestAnimationFrame(() => {
-      const nextView = pendingView.current
       animationFrame.current = null
-      if (!nextView) return
-      onPanChange(nextView.pan)
-      onZoomChange(nextView.zoom)
+      onViewChange(viewState.current)
     })
   }
   const clientToSvg = (clientX, clientY) => {
     const rect = viewportRef.current.getBoundingClientRect()
-    const screenScale = Math.min(rect.width / BASE.w, rect.height / BASE.h)
-    const renderedWidth = BASE.w * screenScale
-    const renderedHeight = BASE.h * screenScale
+    const screenScale = Math.min(rect.width / MAP_VIEWBOX.w, rect.height / MAP_VIEWBOX.h)
+    const renderedWidth = MAP_VIEWBOX.w * screenScale
+    const renderedHeight = MAP_VIEWBOX.h * screenScale
     const offsetX = (rect.width - renderedWidth) / 2
     const offsetY = (rect.height - renderedHeight) / 2
     return {
-      x: BASE.x + (clientX - rect.left - offsetX) / screenScale,
-      y: BASE.y + (clientY - rect.top - offsetY) / screenScale
+      x: MAP_VIEWBOX.x + (clientX - rect.left - offsetX) / screenScale,
+      y: MAP_VIEWBOX.y + (clientY - rect.top - offsetY) / screenScale
     }
   }
-  const worldPointAt = (cursor, currentZoom, currentPan) => ({
-    x: (cursor.x - currentPan.x - BASE.x * (1 - currentZoom)) / currentZoom,
-    y: (cursor.y - currentPan.y - BASE.y * (1 - currentZoom)) / currentZoom
-  })
-  const panForWorldPoint = (cursor, nextZoom, worldPoint) => ({
-    x: cursor.x - BASE.x * (1 - nextZoom) - nextZoom * worldPoint.x,
-    y: cursor.y - BASE.y * (1 - nextZoom) - nextZoom * worldPoint.y
-  })
+  useEffect(() => {
+    // React registers wheel listeners as passive, which cannot stop page zoom.
+    const element = viewportRef.current
+    const onWheel = (event) => {
+      event.preventDefault()
+      const currentView = viewState.current
+      // Trackpad pinches arrive as ctrl+wheel with much smaller deltas.
+      const sensitivity = event.ctrlKey ? .01 : .0015
+      const nextZoom = clamp(currentView.zoom * Math.exp(-event.deltaY * sensitivity), minZoom, maxZoom)
+      if (nextZoom === currentView.zoom) return
+      const cursor = clientToSvg(event.clientX, event.clientY)
+      scheduleViewChange(viewWithPointAt(cursor, worldPointAt(cursor, currentView), nextZoom))
+    }
+    element.addEventListener('wheel', onWheel, { passive: false })
+    return () => element.removeEventListener('wheel', onWheel)
+  }, [minZoom, maxZoom])
   const onPointerDown = (event) => {
     if (event.pointerType === 'mouse' && event.button !== 0) return
     if (event.pointerType !== 'mouse') {
       event.preventDefault()
-      globalThis.getSelection?.()?.removeAllRanges()
+      window.getSelection().removeAllRanges()
     }
     if (activePointers.current.size >= 2) return
     activePointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
@@ -373,19 +371,10 @@ function MetroMap({ lines, selectedLine, selectedStation, onStationSelect, zoom,
         && Date.now() - previousTap.time < 320
         && Math.hypot(event.clientX - previousTap.x, event.clientY - previousTap.y) < 32
       if (isDoubleTap) {
-        const viewportRect = viewportRef.current.getBoundingClientRect()
-        const cursor = clientToSvg(
-          viewportRect.left + viewportRect.width / 2,
-          viewportRect.top + viewportRect.height / 2
-        )
-        const { zoom: currentZoom, pan: currentPan } = viewState.current
         doubleTapZoom.current = {
           id: event.pointerId,
           startY: event.clientY,
-          startZoom: currentZoom,
-          cursor,
-          worldPoint: worldPointAt(cursor, currentZoom, currentPan),
-          moved: false
+          startZoom: viewState.current.zoom
         }
         lastTap.current = null
         pointer.current = null
@@ -394,7 +383,7 @@ function MetroMap({ lines, selectedLine, selectedStation, onStationSelect, zoom,
         event.currentTarget.classList.add('is-one-finger-zoom')
         return
       }
-      pointer.current = { id: event.pointerId, type: event.pointerType, x: event.clientX, y: event.clientY, startX: pan.x, startY: pan.y, moved: false }
+      pointer.current = { id: event.pointerId, type: event.pointerType, x: event.clientX, y: event.clientY, moved: false }
       return
     }
 
@@ -406,8 +395,8 @@ function MetroMap({ lines, selectedLine, selectedStation, onStationSelect, zoom,
     const cursor = clientToSvg(midpoint.x, midpoint.y)
     pinch.current = {
       startDistance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
-      startZoom: zoom,
-      worldPoint: worldPointAt(cursor, zoom, pan)
+      startZoom: viewState.current.zoom,
+      worldPoint: worldPointAt(cursor, viewState.current)
     }
     pointer.current = null
     suppressClick.current = true
@@ -418,6 +407,12 @@ function MetroMap({ lines, selectedLine, selectedStation, onStationSelect, zoom,
   }
   const onPointerMove = (event) => {
     if (!activePointers.current.has(event.pointerId)) return
+    if (event.pointerType === 'mouse' && event.buttons === 0) {
+      // The button was released outside the map before the drag captured the pointer.
+      activePointers.current.delete(event.pointerId)
+      pointer.current = null
+      return
+    }
     activePointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
 
     if (pinch.current && activePointers.current.size === 2) {
@@ -425,9 +420,9 @@ function MetroMap({ lines, selectedLine, selectedStation, onStationSelect, zoom,
       const [first, second] = [...activePointers.current.values()]
       const distance = Math.max(1, Math.hypot(second.x - first.x, second.y - first.y))
       const midpoint = { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 }
-      const nextZoom = Math.min(maxZoom, Math.max(minZoom, pinch.current.startZoom * distance / pinch.current.startDistance))
+      const nextZoom = clamp(pinch.current.startZoom * distance / pinch.current.startDistance, minZoom, maxZoom)
       const cursor = clientToSvg(midpoint.x, midpoint.y)
-      scheduleViewChange(panForWorldPoint(cursor, nextZoom, pinch.current.worldPoint), nextZoom)
+      scheduleViewChange(viewWithPointAt(cursor, pinch.current.worldPoint, nextZoom))
       return
     }
 
@@ -436,9 +431,8 @@ function MetroMap({ lines, selectedLine, selectedStation, onStationSelect, zoom,
       const gesture = doubleTapZoom.current
       const verticalDistance = gesture.startY - event.clientY
       if (Math.abs(verticalDistance) < 2) return
-      gesture.moved = true
-      const nextZoom = Math.min(maxZoom, Math.max(minZoom, gesture.startZoom * Math.exp(verticalDistance / 180)))
-      scheduleViewChange(panForWorldPoint(gesture.cursor, nextZoom, gesture.worldPoint), nextZoom)
+      const nextZoom = clamp(gesture.startZoom * Math.exp(verticalDistance / 180), minZoom, maxZoom)
+      scheduleViewChange(zoomAroundCenter(viewState.current, nextZoom))
       return
     }
 
@@ -452,16 +446,16 @@ function MetroMap({ lines, selectedLine, selectedStation, onStationSelect, zoom,
       event.currentTarget.setPointerCapture(event.pointerId)
       event.currentTarget.classList.add('is-panning')
     }
-    const scale = Math.min(viewportSize.width / BASE.w, viewportSize.height / BASE.h)
-    const dx = screenDx / scale
-    const dy = screenDy / scale
-    scheduleViewChange({ x: p.startX + dx, y: p.startY + dy }, viewState.current.zoom)
+    const scale = Math.min(viewportSize.width / MAP_VIEWBOX.w, viewportSize.height / MAP_VIEWBOX.h)
+    const { zoom, pan } = viewState.current
+    p.x = event.clientX
+    p.y = event.clientY
+    scheduleViewChange({ zoom, pan: { x: pan.x + screenDx / scale, y: pan.y + screenDy / scale } })
   }
   const onPointerUp = (event) => {
-    if (event.pointerType !== 'mouse') globalThis.getSelection?.()?.removeAllRanges()
+    if (!activePointers.current.delete(event.pointerId)) return
+    if (event.pointerType !== 'mouse') window.getSelection().removeAllRanges()
     const wasDoubleTapZoom = doubleTapZoom.current?.id === event.pointerId
-    const wasPinching = Boolean(pinch.current)
-    activePointers.current.delete(event.pointerId)
     if (wasDoubleTapZoom) {
       doubleTapZoom.current = null
       pointer.current = null
@@ -471,13 +465,10 @@ function MetroMap({ lines, selectedLine, selectedStation, onStationSelect, zoom,
       window.setTimeout(() => { suppressClick.current = false }, 0)
       return
     }
-    if (wasPinching) {
-      pointer.current = null
-      if (activePointers.current.size === 0) {
-        pinch.current = null
-        event.currentTarget.classList.remove('is-panning')
-        window.setTimeout(() => { suppressClick.current = false }, 0)
-      }
+    if (pinch.current) {
+      pinch.current = null
+      const [[id, position]] = activePointers.current
+      pointer.current = { id, type: event.pointerType, ...position, moved: true }
       if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
       return
     }
@@ -493,16 +484,6 @@ function MetroMap({ lines, selectedLine, selectedStation, onStationSelect, zoom,
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
     event.currentTarget.classList.remove('is-panning')
   }
-  const onWheel = (event) => {
-    event.preventDefault()
-    const { zoom: oldZoom, pan: currentPan } = viewState.current
-    const nextZoom = Math.min(maxZoom, Math.max(minZoom, oldZoom * (event.deltaY > 0 ? .9 : 1.1)))
-    if (nextZoom === oldZoom) return
-
-    const cursor = clientToSvg(event.clientX, event.clientY)
-    const worldPoint = worldPointAt(cursor, oldZoom, currentPan)
-    scheduleViewChange(panForWorldPoint(cursor, nextZoom, worldPoint), nextZoom)
-  }
   const onStationPointerUp = useCallback((event, station, line) => {
     if (event.pointerType === 'mouse') return
     const activePointer = pointer.current
@@ -515,15 +496,15 @@ function MetroMap({ lines, selectedLine, selectedStation, onStationSelect, zoom,
   }, [])
   // Changing the SVG scale makes the browser lay out every label again, so a
   // moving view only transforms the drawn layer and is redrawn once it settles.
-  const [drawnView, setDrawnView] = useState({ zoom, pan })
-  const layer = getLayerTransform(drawnView, { zoom, pan }, viewportSize)
-  if (layer.scale > MAX_LAYER_MAGNIFICATION || !layerCoversViewport(layer, viewportSize)) setDrawnView({ zoom, pan })
+  const [drawnView, setDrawnView] = useState(view)
+  const layer = getLayerTransform(drawnView, view, viewportSize)
+  if (layer.scale > MAX_LAYER_MAGNIFICATION || !layerCoversViewport(layer, viewportSize)) setDrawnView(view)
   useEffect(() => {
-    const timer = setTimeout(() => setDrawnView({ zoom, pan }), VIEW_SETTLE_DELAY)
+    const timer = setTimeout(() => setDrawnView(view), VIEW_SETTLE_DELAY)
     return () => clearTimeout(timer)
-  }, [zoom, pan])
-  const svgTransform = `translate(${drawnView.pan.x} ${drawnView.pan.y}) translate(${BASE.x * (1 - drawnView.zoom)} ${BASE.y * (1 - drawnView.zoom)}) scale(${drawnView.zoom})`
-  return <div ref={viewportRef} className="map-viewport" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onWheel={onWheel} onContextMenu={event => event.preventDefault()} onDragStart={event => event.preventDefault()}>
+  }, [view])
+  const svgTransform = `translate(${drawnView.pan.x} ${drawnView.pan.y}) translate(${MAP_VIEWBOX.x * (1 - drawnView.zoom)} ${MAP_VIEWBOX.y * (1 - drawnView.zoom)}) scale(${drawnView.zoom})`
+  return <div ref={viewportRef} className="map-viewport" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onContextMenu={event => event.preventDefault()} onDragStart={event => event.preventDefault()}>
   <svg className={`metro-svg ${metricOverlay ? 'is-fare-mode' : ''}`} viewBox={MAP_SVG_VIEWBOX} style={{ transform: `translate(${layer.x}px, ${layer.y}px) scale(${layer.scale})` }} preserveAspectRatio="xMidYMid meet" aria-label="深圳地铁线路图">
     <g transform={svgTransform}>
       <MapArtwork displayLinePaths={displayLinePaths} stationGroups={stationGroups} labels={labels} selectedLine={selectedLine} selectedStation={selectedStation} metricOverlay={metricOverlay} onStationPointerUp={onStationPointerUp} onStationClick={onStationClick} />
@@ -534,25 +515,24 @@ function MetroMap({ lines, selectedLine, selectedStation, onStationSelect, zoom,
 
 function App() {
   const searchInputRef = useRef(null)
-  const [lines] = useState(() => metroNetwork.l)
   const [query, setQuery] = useState('')
   const [showBuildInfo, setShowBuildInfo] = useState(false)
   const [selectedLine, setSelectedLine] = useState(null)
   const [expandedLine, setExpandedLine] = useState(null)
   const [selectedStation, setSelectedStation] = useState(null)
-  const [isMobile, setIsMobile] = useState(isMobileViewport)
-  const [zoom, setZoom] = useState(() => isMobileViewport() ? MOBILE_DEFAULT_ZOOM : 1)
-  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [isMobile, setIsMobile] = useState(() => matchesMedia(MOBILE_QUERY))
+  const [view, setView] = useState(DEFAULT_VIEW)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true)
   const [fareType, setFareType] = useState('standard')
   const [mapMode, setMapMode] = useState('fare')
   const [fareData, setFareData] = useState(null)
   const [lineMetrics, setLineMetrics] = useState(null)
+  const [fareDataFailed, setFareDataFailed] = useState(false)
+  const [lineMetricsFailed, setLineMetricsFailed] = useState(false)
   const minZoom = isMobile ? MOBILE_MIN_ZOOM : MIN_ZOOM
   const maxZoom = isMobile ? MOBILE_MAX_ZOOM : MAX_ZOOM
-  const defaultZoom = isMobile ? MOBILE_DEFAULT_ZOOM : 1
   useEffect(() => {
-    const media = window.matchMedia('(max-width: 720px)')
+    const media = window.matchMedia(MOBILE_QUERY)
     const update = () => setIsMobile(media.matches)
     media.addEventListener('change', update)
     return () => media.removeEventListener('change', update)
@@ -585,41 +565,39 @@ function App() {
         return response.json()
       })
       .then(setLineMetrics)
-      .catch(() => setLineMetrics(null))
+      .catch(() => setLineMetricsFailed(true))
   }, [])
   useEffect(() => {
-    if (zoom < minZoom) {
-      setZoom(defaultZoom)
-      setPan({ x: 0, y: 0 })
-    }
-  }, [defaultZoom, minZoom, zoom])
+    setView(current => {
+      const zoom = clamp(current.zoom, minZoom, maxZoom)
+      return zoom === current.zoom ? current : zoomAroundCenter(current, zoom)
+    })
+  }, [minZoom, maxZoom])
   useEffect(() => {
     Promise.all([FARE_STATIONS_URL, STANDARD_FARES_URL, BUSINESS_FARES_URL].map(url => fetch(url).then(response => {
       if (!response.ok) throw new Error(`Failed to load ${url}`)
       return response.json()
-    }))).then(([stationIndex, standard, business]) => setFareData({ stationIndex, standard, business })).catch(() => setFareData(null))
+    }))).then(([stationIndex, standard, business]) => setFareData({ stationIndex, standard, business })).catch(() => setFareDataFailed(true))
   }, [])
   const stationLineCounts = useMemo(() => {
-    const counts = new globalThis.Map()
+    const counts = new Map()
     lines.forEach(line => line.st.forEach(station => counts.set(station.p, (counts.get(station.p) || 0) + 1)))
     return counts
-  }, [lines])
+  }, [])
   const stations = useMemo(() => {
-    const uniqueStations = new globalThis.Map()
+    const uniqueStations = new Map()
     lines.forEach(line => line.st.forEach(station => {
       if (!uniqueStations.has(station.p)) uniqueStations.set(station.p, { ...station, line })
     }))
     return [...uniqueStations.values()]
-  }, [lines])
+  }, [])
   const filteredStations = useMemo(() => {
     const search = normalizeSearchText(query)
     if (!search) return []
     return stations
       .map(station => {
         const pinyin = stationPinyin.get(normalizeStationName(station.n))
-        const terms = [station.n, station.en, pinyin?.full, pinyin?.initials]
-          .filter(Boolean)
-          .map(normalizeSearchText)
+        const terms = [station.n, station.en, pinyin.full, pinyin.initials].map(normalizeSearchText)
         const matchIndex = terms.findIndex(term => term.includes(search))
         if (matchIndex < 0) return null
         const startsWith = terms.some(term => term.startsWith(search))
@@ -632,14 +610,13 @@ function App() {
   const fareModeLabel = fareType === 'business' ? '商务座票价' : fareType === 'difference' ? '商务座差价' : '普通车厢票价'
   const fareValues = useMemo(() => {
     if (mapMode !== 'fare' || !selectedStation || !fareData) return null
-    const stationsByName = new globalThis.Map()
+    const stationsByName = new Map()
     fareData.stationIndex.stations.forEach(station => {
       const name = normalizeStationName(station.name)
       if (!stationsByName.has(name)) stationsByName.set(name, station.index)
     })
     const originIndex = stationsByName.get(normalizeStationName(selectedStation.n))
-    if (originIndex === undefined) return null
-    const values = new globalThis.Map()
+    const values = new Map()
     stationsByName.forEach((stationIndex, name) => {
       const value = fareType === 'difference'
         ? fareData.business.matrix[originIndex][stationIndex] - fareData.standard.matrix[originIndex][stationIndex]
@@ -649,7 +626,7 @@ function App() {
     return values
   }, [selectedStation, fareData, fareType, mapMode])
   const metricGraph = useMemo(() => mapMode !== 'fare' && lineMetrics
-    ? buildMetricGraph(lineMetrics.edges, lineMetrics.transfers || [], mapMode)
+    ? buildMetricGraph(lineMetrics.edges, lineMetrics.transfers, mapMode)
     : null, [lineMetrics, mapMode])
   const travelValues = useMemo(() => {
     if (!selectedStation || !metricGraph) return null
@@ -663,18 +640,27 @@ function App() {
   const modeLabel = mapMode === 'duration' ? '含换乘的最短时长' : mapMode === 'distance' ? '最短里程' : fareModeLabel
   const modeUnit = mapMode === 'duration' ? '分钟' : mapMode === 'distance' ? '公里' : '元'
 
+  const dataFailed = mapMode === 'fare' ? fareDataFailed : lineMetricsFailed
+  const mapNote = !selectedStation
+    ? `点击任意站点，查看从该站前往全线网各站的${modeLabel}`
+    : metricOverlay
+      ? `当前显示从“${selectedStation.n}”出发的${modeLabel}（${modeUnit}）`
+      : dataFailed ? '数据加载失败，请检查网络后刷新页面' : '正在加载数据'
+
+  const closeOverlaySidebar = () => {
+    if (matchesMedia(OVERLAY_SIDEBAR_QUERY)) setSidebarCollapsed(true)
+  }
+  const changeZoom = step => setView(current => zoomAroundCenter(current, clamp(+(current.zoom + step).toFixed(2), minZoom, maxZoom)))
   const selectStation = (station, line) => {
     setSelectedStation(current => current?.p === station.p ? null : { ...station, line })
     setSelectedLine(null)
-    if (window.matchMedia('(max-width: 720px)').matches) setSidebarCollapsed(true)
+    closeOverlaySidebar()
   }
   const selectStationFromList = (station, line) => {
-    const focusZoom = getStationFocusZoom(maxZoom)
     setSelectedStation({ ...station, line })
     setSelectedLine(null)
-    setZoom(focusZoom)
-    setPan(centerPanForStation(station, focusZoom))
-    if (window.matchMedia('(max-width: 720px)').matches) setSidebarCollapsed(true)
+    setView(viewCenteredOnStation(station, maxZoom))
+    closeOverlaySidebar()
   }
   const selectLine = (lineId) => {
     const willExpand = expandedLine !== lineId
@@ -687,20 +673,15 @@ function App() {
     setSelectedLine(null)
     setExpandedLine(null)
     setSelectedStation(null)
-    setZoom(defaultZoom)
-    setPan({ x: 0, y: 0 })
-    if (window.matchMedia('(max-width: 720px)').matches) setSidebarCollapsed(true)
+    setView(DEFAULT_VIEW)
+    closeOverlaySidebar()
   }
-  const resetView = () => {
-    const targetZoom = selectedStation ? getStationFocusZoom(maxZoom) : defaultZoom
-    setZoom(targetZoom)
-    setPan(selectedStation ? centerPanForStation(selectedStation, targetZoom) : { x: 0, y: 0 })
-  }
+  const resetView = () => setView(selectedStation ? viewCenteredOnStation(selectedStation, maxZoom) : DEFAULT_VIEW)
 
   return <div className="app-shell">
     <main className="workspace">
-      <aside className={`sidebar ${sidebarCollapsed ? 'is-collapsed' : ''}`} aria-hidden={sidebarCollapsed}>
-        <div className="sidebar-heading"><div><button className="eyebrow eyebrow-toggle" type="button" onClick={() => setShowBuildInfo(value => !value)} title="查看版本和加载方式">{showBuildInfo ? `${APP_VERSION.slice(0, 12)} · ${STARTUP_LOAD_MODE}` : 'SHENZHEN METRO'}</button><h1>线路图</h1></div><button className="filter-button" onClick={clearAll}><Map size={17} /> 总览</button></div>
+      <aside className={`sidebar ${sidebarCollapsed ? 'is-collapsed' : ''}`} inert={sidebarCollapsed}>
+        <div className="sidebar-heading"><div><button className="eyebrow eyebrow-toggle" type="button" onClick={() => setShowBuildInfo(value => !value)} title="查看版本和加载方式">{showBuildInfo ? `${APP_VERSION.slice(0, 12)} · ${STARTUP_LOAD_MODE}` : 'SHENZHEN METRO'}</button><h1>线路图</h1></div><button className="filter-button" onClick={clearAll}><MapIcon size={17} /> 总览</button></div>
         <div className="search-area">
           <div className="search-box"><Search size={18} /><input ref={searchInputRef} value={query} onChange={e => setQuery(e.target.value)} placeholder="搜索站名、拼音或简拼" />{query && <button onClick={() => setQuery('')} aria-label="清除搜索"><X size={15} /></button>}</div>
           {filteredStations.length > 0 && <div className="search-results">{filteredStations.slice(0, 8).map(item => <button key={`${item.line.ls}-${item.p}`} onClick={() => { selectStationFromList(item, item.line); setQuery('') }}><span className="result-dot" style={{ background: `#${item.line.cl}` }} /><span>{item.n}</span><small>{formatLineNumber(item.line.ln)}</small></button>)}</div>}
@@ -717,7 +698,7 @@ function App() {
             </button>
             {expanded && <div className="line-stations" aria-label={`${line.kn}站点列表`}>
               {line.st.map((station, index) => <button
-                key={`${line.ls}-${station.sid || station.p}`}
+                key={station.p}
                 className={`line-station-item ${selectedStation?.p === station.p ? 'active' : ''}`}
                 onClick={() => selectStationFromList(station, line)}
               >
@@ -750,14 +731,14 @@ function App() {
             </div>
             <div className="map-mode-control" aria-label="地图数据类型"><button className={mapMode === 'fare' ? 'active' : ''} onClick={() => setMapMode('fare')}>票价</button><button className={mapMode === 'duration' ? 'active' : ''} onClick={() => setMapMode('duration')}>时长</button><button className={mapMode === 'distance' ? 'active' : ''} onClick={() => setMapMode('distance')}>里程</button></div>
             <button className="reset-view-button" aria-label="重置视图" title="重置视图" onClick={resetView}><LocateFixed size={17} /></button>
-            <div className="zoom-control"><button disabled={zoom <= minZoom} onClick={() => setZoom(z => Math.max(minZoom, +(z - .1).toFixed(2)))}><Minus size={17} /></button><span>{Math.round(zoom * 100)}%</span><button disabled={zoom >= maxZoom} onClick={() => setZoom(z => Math.min(maxZoom, +(z + .1).toFixed(2)))}><Plus size={17} /></button></div>
+            <div className="zoom-control"><button disabled={view.zoom <= minZoom} onClick={() => changeZoom(-.1)}><Minus size={17} /></button><span>{Math.round(view.zoom * 100)}%</span><button disabled={view.zoom >= maxZoom} onClick={() => changeZoom(.1)}><Plus size={17} /></button></div>
           </div>
         </div>
         <div className="map-canvas">
-          <MetroMap lines={lines} selectedLine={selectedLine} selectedStation={selectedStation} onStationSelect={selectStation} zoom={zoom} minZoom={minZoom} maxZoom={maxZoom} pan={pan} onZoomChange={setZoom} onPanChange={setPan} metricOverlay={metricOverlay} />
+          <MetroMap selectedLine={selectedLine} selectedStation={selectedStation} onStationSelect={selectStation} view={view} minZoom={minZoom} maxZoom={maxZoom} onViewChange={setView} metricOverlay={metricOverlay} />
         </div>
-        {selectedStation && !metricOverlay && <div className="station-card"><button className="card-close" onClick={() => setSelectedStation(null)}><X size={16} /></button><div className="card-line" style={{ background: `#${activeLine.cl}` }}>{normalizeLineName(activeLine.ln).match(/^\d+支?|^\d+/)?.[0] || '•'}</div><div><p className="card-kicker">STATION DETAILS</p><h3>{selectedStation.n}</h3><span>{selectedStation.en}</span></div><div className="card-meta"><span>所属线路</span><b>{normalizeLineName(activeLine.ln)}</b></div></div>}
-        <div className="map-note"><span>ⓘ</span> {selectedStation ? `当前显示从“${selectedStation.n}”出发的${modeLabel}（${modeUnit}）` : `点击任意站点，查看从该站前往全线网各站的${modeLabel}`}</div>
+        {selectedStation && !metricOverlay && <div className="station-card"><button className="card-close" onClick={() => setSelectedStation(null)}><X size={16} /></button><div className="card-line" style={{ background: `#${activeLine.cl}` }}>{activeLine.ln}</div><div><p className="card-kicker">STATION DETAILS</p><h3>{selectedStation.n}</h3><span>{selectedStation.en}</span></div><div className="card-meta"><span>所属线路</span><b>{formatLineNumber(activeLine.ln)}</b></div></div>}
+        <div className="map-note"><span>ⓘ</span> {mapNote}</div>
       </section>
     </main>
   </div>

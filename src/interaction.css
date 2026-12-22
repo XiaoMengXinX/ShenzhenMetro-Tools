@@ -35,23 +35,8 @@
   outline-offset: 3px;
 }
 
-.sidebar {
-  display: flex;
-  flex-direction: column;
-}
-
-.line-list {
-  height: auto;
-  min-height: 0;
-  flex: 1;
-}
-
 .line-group {
   margin-bottom: 2px;
-}
-
-.line-group .line-item {
-  margin-bottom: 0;
 }
 
 .line-group.is-expanded .line-chevron {
@@ -106,19 +91,11 @@
   font-size: 8px;
 }
 
-.sidebar-footer {
-  position: static;
-  flex: none;
-  margin-top: 12px;
-}
-
 .legend-dot.interchange {
   width: 22px;
   height: 12px;
   border: 3px solid #697887;
   border-radius: 999px;
-  background: #fff;
-  box-shadow: none;
 }
 
 .metro-svg {
@@ -136,20 +113,8 @@
   pointer-events: all;
 }
 
-.station-label-group,
-.station-label {
-  pointer-events: all;
-  cursor: pointer;
-}
-
 .search-area {
   position: relative;
-}
-
-.search-area .search-results {
-  top: calc(100% + 6px);
-  left: 0;
-  right: 0;
 }
 
 /* Single-line view keeps the full network as a neutral reference layer. */
@@ -169,30 +134,10 @@
   display: none;
 }
 
-@media (max-width: 720px) {
-  .map-panel,
-  .map-panel * {
-    user-select: none;
-    -webkit-user-select: none;
-    -webkit-touch-callout: none;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  html,
-  body,
-  #root {
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-  }
-
-  body {
-    min-width: 0;
-    overscroll-behavior: none;
-  }
-
-  .app-shell {
-    height: 100dvh;
+@media (max-width: 1099px) {
+  /* iOS zooms the page when focusing an input smaller than 16px. */
+  .search-box input {
+    font-size: 16px;
   }
 
   .sidebar,
@@ -215,6 +160,43 @@
     pointer-events: none;
   }
 
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    z-index: 9;
+    inset: 0;
+    border: 0;
+    padding: 0;
+    background: rgb(23 32 51 / 28%);
+    backdrop-filter: blur(2px);
+  }
+}
+
+@media (max-width: 720px) {
+  .map-panel,
+  .map-panel * {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body {
+    overscroll-behavior: none;
+  }
+
+  .app-shell {
+    height: 100dvh;
+  }
+
   .sidebar-heading {
     margin-bottom: 18px;
   }
@@ -225,17 +207,6 @@
 
   .section-label {
     margin-top: 20px;
-  }
-
-  .sidebar-backdrop {
-    display: block;
-    position: fixed;
-    z-index: 9;
-    inset: 0;
-    border: 0;
-    padding: 0;
-    background: rgb(23 32 51 / 28%);
-    backdrop-filter: blur(2px);
   }
 
   .map-panel {
@@ -273,12 +244,6 @@
     width: 100%;
     min-width: 0;
     gap: 4px;
-    overflow: visible;
-    scrollbar-width: none;
-  }
-
-  .map-tools::-webkit-scrollbar {
-    display: none;
   }
 
   .map-tools > button {
@@ -300,10 +265,6 @@
     height: 34px;
     padding: 0;
     line-height: 0;
-  }
-
-  .reset-view-button span {
-    display: none;
   }
 
   .map-tools > button svg {
@@ -555,10 +516,6 @@
   .metro-svg.is-fare-mode .station-label {
     fill: #dce5ef;
     stroke: rgb(13 20 30 / 96%);
-  }
-
-  .city-labels text {
-    fill: #273243;
   }
 
   .fare-marker:not(.is-origin) rect {
